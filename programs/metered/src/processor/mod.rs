@@ -17,6 +17,7 @@ use crate::{
 };
 
 pub mod init_config;
+pub mod open_session;
 pub mod register_node;
 
 pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
@@ -32,6 +33,10 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
             stake_amount,
             price_per_mb,
         } => register_node::process(program_id, accounts, stake_amount, price_per_mb),
+        MeteredInstruction::OpenSession {
+            session_id,
+            deposit,
+        } => open_session::process(program_id, accounts, session_id, deposit),
     }
 }
 

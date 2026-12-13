@@ -109,6 +109,26 @@ Data checks: `stake_amount >= config.min_stake` (`StakeTooLow`); `price_per_mb >
 
 Effects, in order: create Node (program-owned, `Node::LEN` = 131 bytes); create the stake vault (owned by SPL Token, 165 bytes) and `initialize_account3(vault, usdc_mint, owner = node PDA)`; `transfer(operator_token -> vault, stake_amount)` signed by operator; write Node with `stake_amount`, `price_per_mb`, `active_sessions = 0`, `reputation = 0`, `slashed_total = 0`, both bumps.
 
+### open_session accounts
+
+| # | Account | Signer | Writable | Checks |
+|---|---|---|---|---|
+| 0 | client | yes | yes | pays rent for Session and escrow; authority of the source token account; stored as `Session.client` |
+| 1 | config | no | no | owned by program, `account_type == 1`, key == PDA `["config", bump]` with stored bump |
+| 2 | node | no | yes | owned by program (`InvalidOwner`), `account_type == 2` and `Node::LEN` (`InvalidAccountType`), key == PDA `["node", node.operator, node.bump]` with stored bump (`InvalidPda`) |
+| 3 | session | no | yes | PDA `["session", client, node, session_id.to_le_bytes()]`; must not already exist (`AlreadyInitialized`) |
+| 4 | escrow | no | yes | PDA `["escrow", session]`; must not already exist (`AlreadyInitialized`) |
+| 5 | client_token | no | yes | owned by SPL Token, mint == `config.usdc_mint` (`InvalidMint`) |
+| 6 | usdc_mint | no | no | key == `config.usdc_mint` (`InvalidMint`) |
+| 7 | token_program | no | no | key == SPL Token program id (`InvalidProgramId`) |
+| 8 | system_program | no | no | key == System program id (`InvalidProgramId`) |
+
+Data checks: `deposit > 0` (`InvalidArgument`). **GUESS:** a zero deposit is rejected; it could never pay the node. `session_id` is any u64; uniqueness comes from the PDA. **GUESS:** no minimum deposit and no maximum session length in this phase. **GUESS:** the client may be the node operator itself (no check); harmless, the money only moves between their own accounts.
+
+Effects, in order: create Session (program-owned, `Session::LEN` = 131 bytes); create the escrow (owned by SPL Token, 165 bytes) and `initialize_account3(escrow, usdc_mint, owner = session PDA)`; `transfer(client_token -> escrow, deposit)` signed by client; `node.active_sessions += 1` (checked, `MathOverflow`); write Session with `client`, `node`, `session_id`, `deposit`, `price_per_mb = node.price_per_mb`, `opened_at = Clock::unix_timestamp`, both bumps.
+
+Settle and any later close must move the escrow's **actual** token balance (`TokenAccount::unpack(escrow).amount`), not `Session.deposit`, before `close_account`: anyone can send dust to the escrow, and a non-zero balance blocks the close. `Session.deposit` stays the cap for `amount_owed`; any extra dust is refunded to the client.
+
 ## Receipt format
 
 Message signed by the client (fixed 88 bytes, integers little endian):

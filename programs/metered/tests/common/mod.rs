@@ -132,3 +132,29 @@ pub fn token_account(env: &Env, key: &Pubkey) -> TokenAccount {
 pub fn token_balance(env: &Env, key: &Pubkey) -> u64 {
     token_account(env, key).amount
 }
+
+/// New client with 10 SOL and a USDC token account holding `usdc_amount`
+/// micro-USDC. Returns (client, client token account).
+pub fn funded_client(env: &mut Env, usdc_amount: u64) -> (Keypair, Pubkey) {
+    funded_operator(env, usdc_amount)
+}
+
+/// Run register_node for `operator` from `operator_token`. Returns the Node PDA.
+pub fn register_node(
+    env: &mut Env,
+    operator: &Keypair,
+    operator_token: &Pubkey,
+    stake: u64,
+    price_per_mb: u64,
+) -> Pubkey {
+    let ix = instruction::register_node(
+        &env.program_id,
+        &operator.pubkey(),
+        operator_token,
+        &env.usdc_mint,
+        stake,
+        price_per_mb,
+    );
+    send(&mut env.svm, &[ix], operator, &[]).unwrap();
+    instruction::node_address(&env.program_id, &operator.pubkey()).0
+}

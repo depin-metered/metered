@@ -4,9 +4,12 @@ use solana_program::pubkey::Pubkey;
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const NODE_SEED: &[u8] = b"node";
 pub const STAKE_VAULT_SEED: &[u8] = b"stake_vault";
+pub const SESSION_SEED: &[u8] = b"session";
+pub const ESCROW_SEED: &[u8] = b"escrow";
 
 pub const ACCOUNT_TYPE_CONFIG: u8 = 1;
 pub const ACCOUNT_TYPE_NODE: u8 = 2;
+pub const ACCOUNT_TYPE_SESSION: u8 = 3;
 
 /// Global settings, PDA `["config"]`.
 #[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq)]
@@ -44,5 +47,26 @@ pub struct Node {
 
 impl Node {
     /// 1 + 32 + 8 + 4 + 4 + 8 + 8 + 1 + 1 + 64
+    pub const LEN: usize = 131;
+}
+
+/// A paid session between a client and a node,
+/// PDA `["session", client, node, session_id_le_bytes]`.
+#[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq)]
+pub struct Session {
+    pub account_type: u8,
+    pub client: Pubkey,
+    pub node: Pubkey,
+    pub session_id: u64,
+    pub deposit: u64,
+    pub price_per_mb: u64,
+    pub opened_at: i64,
+    pub bump: u8,
+    pub escrow_bump: u8,
+    pub _reserved: [u8; 32],
+}
+
+impl Session {
+    /// 1 + 32 + 32 + 8 + 8 + 8 + 8 + 1 + 1 + 32
     pub const LEN: usize = 131;
 }
