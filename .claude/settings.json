@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(cargo build-sbf:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo search:*)",
+      "Bash(cargo tree:*)",
+      "Bash(solana config get)",
+      "Bash(solana address)",
+      "Bash(solana balance:*)",
+      "Bash(solana --version)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "ask": [
+      "Bash(solana program deploy:*)",
+      "Bash(solana program close:*)",
+      "Bash(solana airdrop:*)",
+      "Bash(solana transfer:*)",
+      "Bash(spl-token:*)",
+      "Bash(git push:*)",
+      "Bash(git commit:*)"
+    ],
+    "deny": [
+      "Read(~/.config/solana/**)",
+      "Read(./keys/**)",
+      "Read(./**/*-keypair.json)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(solana config set --url mainnet-beta:*)",
+      "Bash(solana config set -um:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-rust.sh" }
+        ]
+      }
+    ]
+  }
+}
