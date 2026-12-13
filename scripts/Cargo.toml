@@ -1,0 +1,21 @@
+[package]
+name = "metered-scripts"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Separate workspace: keeps the RPC client out of the program's dependency tree.
+[workspace]
+
+[dependencies]
+metered = { path = "../programs/metered", features = ["no-entrypoint"] }
+borsh = "1.9"
+solana-commitment-config = "3.1"
+solana-keypair = "4"
+solana-program = "5"
+solana-program-pack = "3.1"
+solana-rpc-client = "4.5"
+solana-signer = "4"
+solana-system-interface = { version = "3.2", features = ["wincode"] }
+solana-transaction = { version = "6", features = ["wincode"] }
+spl-token-interface = "3"
