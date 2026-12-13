@@ -42,11 +42,13 @@ pub struct Node {
     pub price_per_mb: u64,
     pub bump: u8,
     pub vault_bump: u8,
-    pub _reserved: [u8; 64],
+    /// Sessions ever opened on this node; the next session's `nonce`.
+    pub sessions_opened: u64,
+    pub _reserved: [u8; 56],
 }
 
 impl Node {
-    /// 1 + 32 + 8 + 4 + 4 + 8 + 8 + 1 + 1 + 64
+    /// 1 + 32 + 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 56
     pub const LEN: usize = 131;
 }
 
@@ -63,10 +65,13 @@ pub struct Session {
     pub opened_at: i64,
     pub bump: u8,
     pub escrow_bump: u8,
-    pub _reserved: [u8; 32],
+    /// `node.sessions_opened` at open time. Signed into every receipt so a
+    /// receipt from an earlier opening of the same PDA cannot be replayed.
+    pub nonce: u64,
+    pub _reserved: [u8; 24],
 }
 
 impl Session {
-    /// 1 + 32 + 32 + 8 + 8 + 8 + 8 + 1 + 1 + 32
+    /// 1 + 32 + 32 + 8 + 8 + 8 + 8 + 1 + 1 + 8 + 24
     pub const LEN: usize = 131;
 }

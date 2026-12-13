@@ -13,12 +13,13 @@ use solana_system_interface::instruction as system_instruction;
 use crate::{
     error::MeteredError,
     instruction::MeteredInstruction,
-    state::{Config, ACCOUNT_TYPE_CONFIG, CONFIG_SEED},
+    state::{Config, Node, ACCOUNT_TYPE_CONFIG, ACCOUNT_TYPE_NODE, CONFIG_SEED, NODE_SEED},
 };
 
 pub mod init_config;
 pub mod open_session;
 pub mod register_node;
+pub mod settle_session;
 
 pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     let ix = MeteredInstruction::try_from_slice(data)
@@ -37,6 +38,9 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
             session_id,
             deposit,
         } => open_session::process(program_id, accounts, session_id, deposit),
+        MeteredInstruction::SettleSession { cumulative_bytes } => {
+            settle_session::process(program_id, accounts, cumulative_bytes)
+        }
     }
 }
 
@@ -127,6 +131,28 @@ pub(crate) fn load_config(
     let expected = Pubkey::create_program_address(&[CONFIG_SEED, &[state.bump]], program_id)
         .map_err(|_| MeteredError::InvalidPda)?;
     if *config.key != expected {
+        return Err(MeteredError::InvalidPda.into());
+    }
+    Ok(state)
+}
+
+/// Validate and load a Node account: owner, discriminator, then the key
+/// re-derived from the stored operator and bump.
+pub(crate) fn load_node(program_id: &Pubkey, node: &AccountInfo) -> Result<Node, ProgramError> {
+    if node.owner != program_id {
+        return Err(MeteredError::InvalidOwner.into());
+    }
+    let data = node.try_borrow_data()?;
+    if data.len() != Node::LEN || data[0] != ACCOUNT_TYPE_NODE {
+        return Err(MeteredError::InvalidAccountType.into());
+    }
+    let state = Node::try_from_slice(&data).map_err(|_| MeteredError::InvalidAccountType)?;
+    let expected = Pubkey::create_program_address(
+        &[NODE_SEED, state.operator.as_ref(), &[state.bump]],
+        program_id,
+    )
+    .map_err(|_| MeteredError::InvalidPda)?;
+    if *node.key != expected {
         return Err(MeteredError::InvalidPda.into());
     }
     Ok(state)

@@ -99,7 +99,8 @@ fn happy_path_registers_node() {
             price_per_mb: PRICE_PER_MB,
             bump,
             vault_bump,
-            _reserved: [0; 64],
+            sessions_opened: 0,
+            _reserved: [0; 56],
         }
     );
 

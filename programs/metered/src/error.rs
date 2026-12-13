@@ -20,6 +20,7 @@ pub enum MeteredError {
     AlreadyInitialized = 12,
     InvalidArgument = 13,
     InvalidProgramId = 14,
+    AccountMismatch = 15,
 }
 
 impl From<MeteredError> for ProgramError {

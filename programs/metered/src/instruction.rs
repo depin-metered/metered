@@ -23,6 +23,10 @@ pub enum MeteredInstruction {
     },
     /// Tag 2. Accounts: see `docs/program-spec.md` (open_session accounts).
     OpenSession { session_id: u64, deposit: u64 },
+    /// Tag 3. Accounts: see `docs/program-spec.md` (settle_session accounts).
+    /// Must be preceded by the Ed25519 receipt instruction unless
+    /// `cumulative_bytes == 0`.
+    SettleSession { cumulative_bytes: u64 },
 }
 
 pub fn config_address(program_id: &Pubkey) -> (Pubkey, u8) {
@@ -153,6 +157,41 @@ pub fn open_session(
             AccountMeta::new_readonly(*usdc_mint, false),
             AccountMeta::new_readonly(spl_token_interface::id(), false),
             AccountMeta::new_readonly(solana_system_interface::program::id(), false),
+        ],
+    )
+}
+
+/// Client-side builder for `settle_session`. `operator_token` receives the
+/// payment; `client_token` (owned by `client`) receives the refund. For
+/// `cumulative_bytes > 0`, put the Ed25519 receipt instruction immediately
+/// before this one in the same transaction.
+#[allow(clippy::too_many_arguments)]
+pub fn settle_session(
+    program_id: &Pubkey,
+    operator: &Pubkey,
+    node: &Pubkey,
+    session: &Pubkey,
+    operator_token: &Pubkey,
+    client_token: &Pubkey,
+    client: &Pubkey,
+    cumulative_bytes: u64,
+) -> Instruction {
+    let (config, _) = config_address(program_id);
+    let (escrow, _) = escrow_address(program_id, session);
+    Instruction::new_with_borsh(
+        *program_id,
+        &MeteredInstruction::SettleSession { cumulative_bytes },
+        vec![
+            AccountMeta::new_readonly(*operator, true),
+            AccountMeta::new_readonly(config, false),
+            AccountMeta::new(*node, false),
+            AccountMeta::new(*session, false),
+            AccountMeta::new(escrow, false),
+            AccountMeta::new(*operator_token, false),
+            AccountMeta::new(*client_token, false),
+            AccountMeta::new(*client, false),
+            AccountMeta::new_readonly(solana_sdk_ids::sysvar::instructions::id(), false),
+            AccountMeta::new_readonly(spl_token_interface::id(), false),
         ],
     )
 }

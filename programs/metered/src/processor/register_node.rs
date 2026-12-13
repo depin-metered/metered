@@ -133,7 +133,8 @@ pub fn process(
         price_per_mb,
         bump: node_bump,
         vault_bump,
-        _reserved: [0; 64],
+        sessions_opened: 0,
+        _reserved: [0; 56],
     };
     state.serialize(&mut &mut node.try_borrow_mut_data()?[..])?;
     Ok(())

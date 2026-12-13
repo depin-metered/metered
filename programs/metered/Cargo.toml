@@ -13,15 +13,18 @@ custom-panic = []
 
 [dependencies]
 borsh = { version = "1.9", features = ["derive"] }
+solana-instructions-sysvar = "5"
 solana-program = "5"
 solana-program-pack = "3.1"
+solana-sdk-ids = "3.1"
 solana-system-interface = { version = "3.2", features = ["bincode"] }
 spl-token-interface = "3"
 
 [dev-dependencies]
-litesvm = "0.18.4"
+litesvm = { version = "0.18.4", features = ["precompiles"] }
 litesvm-token = "0.18.4"
 solana-account = "4.3"
+solana-ed25519-program = "3.0.0"
 solana-instruction-error = "2.5"
 solana-keypair = "3.1.2"
 solana-message = "4.2.4"

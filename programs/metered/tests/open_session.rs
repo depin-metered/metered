@@ -151,7 +151,8 @@ fn happy_path_opens_session() {
             opened_at: clock_now,
             bump,
             escrow_bump,
-            _reserved: [0; 32],
+            nonce: 0,
+            _reserved: [0; 24],
         }
     );
 
@@ -181,6 +182,7 @@ fn happy_path_opens_session() {
         node_after,
         Node {
             active_sessions: 1,
+            sessions_opened: 1,
             ..node_before
         }
     );
@@ -204,11 +206,13 @@ fn second_session_with_other_id_succeeds() {
     run(&mut ctx, i).unwrap();
 
     assert_eq!(node_state(&ctx).active_sessions, 2);
+    assert_eq!(node_state(&ctx).sessions_opened, 2);
     assert_eq!(token_balance(&ctx.env, &token), CLIENT_FUNDED - 2 * DEPOSIT);
-    for id in [SESSION_ID, SESSION_ID + 1] {
+    for (nonce, id) in [SESSION_ID, SESSION_ID + 1].into_iter().enumerate() {
         let s = session_key(&ctx, &client.pubkey(), id);
         let state = Session::try_from_slice(&ctx.env.svm.get_account(&s).unwrap().data).unwrap();
         assert_eq!(state.session_id, id);
+        assert_eq!(state.nonce, nonce as u64);
         assert_eq!(token_balance(&ctx.env, &escrow_key(&ctx, &s)), DEPOSIT);
     }
 }
@@ -643,6 +647,22 @@ fn fails_active_sessions_overflow() {
     let i = ix(&ctx);
     assert_metered_err(run(&mut ctx, i), 0, MeteredError::MathOverflow);
     assert_eq!(node_state(&ctx).active_sessions, u32::MAX);
+    assert_eq!(token_balance(&ctx.env, &ctx.client_token), CLIENT_FUNDED);
+}
+
+#[test]
+fn fails_sessions_opened_overflow() {
+    let mut ctx = setup_session_env();
+    let mut acc = ctx.env.svm.get_account(&ctx.node).unwrap();
+    let mut state = Node::try_from_slice(&acc.data).unwrap();
+    state.sessions_opened = u64::MAX;
+    acc.data = borsh::to_vec(&state).unwrap();
+    let node = ctx.node;
+    ctx.env.svm.set_account(node, acc).unwrap();
+    let i = ix(&ctx);
+    assert_metered_err(run(&mut ctx, i), 0, MeteredError::MathOverflow);
+    assert_eq!(node_state(&ctx).sessions_opened, u64::MAX);
+    assert_eq!(node_state(&ctx).active_sessions, 0);
     assert_eq!(token_balance(&ctx.env, &ctx.client_token), CLIENT_FUNDED);
 }
 

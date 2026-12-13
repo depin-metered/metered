@@ -158,3 +158,26 @@ pub fn register_node(
     send(&mut env.svm, &[ix], operator, &[]).unwrap();
     instruction::node_address(&env.program_id, &operator.pubkey()).0
 }
+
+/// Run open_session for `client` from `client_token` against `node`.
+/// Returns the Session PDA.
+pub fn open_session(
+    env: &mut Env,
+    client: &Keypair,
+    client_token: &Pubkey,
+    node: &Pubkey,
+    session_id: u64,
+    deposit: u64,
+) -> Pubkey {
+    let ix = instruction::open_session(
+        &env.program_id,
+        &client.pubkey(),
+        node,
+        client_token,
+        &env.usdc_mint,
+        session_id,
+        deposit,
+    );
+    send(&mut env.svm, &[ix], client, &[]).unwrap();
+    instruction::session_address(&env.program_id, &client.pubkey(), node, session_id).0
+}

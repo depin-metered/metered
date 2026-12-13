@@ -1,23 +1,21 @@
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::BorshSerialize;
 use solana_program::{
     account_info::{next_account_info, AccountInfo},
     clock::Clock,
     entrypoint::ProgramResult,
     program::invoke,
-    program_error::ProgramError,
     pubkey::Pubkey,
     sysvar::Sysvar,
 };
 use solana_program_pack::Pack;
 use spl_token_interface::{instruction as token_instruction, state::Account as TokenAccount};
 
-use super::{check_program_id, check_signer, check_writable, create_pda_account, load_config};
+use super::{
+    check_program_id, check_signer, check_writable, create_pda_account, load_config, load_node,
+};
 use crate::{
     error::MeteredError,
-    state::{
-        Node, Session, ACCOUNT_TYPE_NODE, ACCOUNT_TYPE_SESSION, ESCROW_SEED, NODE_SEED,
-        SESSION_SEED,
-    },
+    state::{Session, ACCOUNT_TYPE_SESSION, ESCROW_SEED, SESSION_SEED},
 };
 
 pub fn process(
@@ -95,6 +93,8 @@ pub fn process(
         .active_sessions
         .checked_add(1)
         .ok_or(MeteredError::MathOverflow)?;
+    let nonce = node_state.sessions_opened;
+    node_state.sessions_opened = nonce.checked_add(1).ok_or(MeteredError::MathOverflow)?;
 
     let session_seeds: &[&[u8]] = &[
         SESSION_SEED,
@@ -155,30 +155,9 @@ pub fn process(
         opened_at: Clock::get()?.unix_timestamp,
         bump: session_bump,
         escrow_bump,
-        _reserved: [0; 32],
+        nonce,
+        _reserved: [0; 24],
     };
     state.serialize(&mut &mut session.try_borrow_mut_data()?[..])?;
     Ok(())
-}
-
-/// Validate and load a Node account: owner, discriminator, then the key
-/// re-derived from the stored operator and bump.
-fn load_node(program_id: &Pubkey, node: &AccountInfo) -> Result<Node, ProgramError> {
-    if node.owner != program_id {
-        return Err(MeteredError::InvalidOwner.into());
-    }
-    let data = node.try_borrow_data()?;
-    if data.len() != Node::LEN || data[0] != ACCOUNT_TYPE_NODE {
-        return Err(MeteredError::InvalidAccountType.into());
-    }
-    let state = Node::try_from_slice(&data).map_err(|_| MeteredError::InvalidAccountType)?;
-    let expected = Pubkey::create_program_address(
-        &[NODE_SEED, state.operator.as_ref(), &[state.bump]],
-        program_id,
-    )
-    .map_err(|_| MeteredError::InvalidPda)?;
-    if *node.key != expected {
-        return Err(MeteredError::InvalidPda.into());
-    }
-    Ok(state)
 }

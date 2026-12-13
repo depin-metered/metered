@@ -1,5 +1,6 @@
 //! Metered: pay-per-byte billing and proof of service for Solana DePIN.
 
+pub mod ed25519;
 pub mod error;
 pub mod instruction;
 pub mod processor;
