@@ -16,6 +16,7 @@ use crate::{
     state::{Config, Node, ACCOUNT_TYPE_CONFIG, ACCOUNT_TYPE_NODE, CONFIG_SEED, NODE_SEED},
 };
 
+pub mod deregister_node;
 pub mod init_config;
 pub mod open_session;
 pub mod register_node;
@@ -41,6 +42,7 @@ pub fn process(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pr
         MeteredInstruction::SettleSession { cumulative_bytes } => {
             settle_session::process(program_id, accounts, cumulative_bytes)
         }
+        MeteredInstruction::DeregisterNode => deregister_node::process(program_id, accounts),
     }
 }
 

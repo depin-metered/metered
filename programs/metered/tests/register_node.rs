@@ -100,7 +100,8 @@ fn happy_path_registers_node() {
             bump,
             vault_bump,
             sessions_opened: 0,
-            _reserved: [0; 56],
+            deregistered: false,
+            _reserved: [0; 55],
         }
     );
 

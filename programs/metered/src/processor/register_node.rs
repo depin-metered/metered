@@ -8,7 +8,9 @@ use solana_program::{
 use solana_program_pack::Pack;
 use spl_token_interface::{instruction as token_instruction, state::Account as TokenAccount};
 
-use super::{check_program_id, check_signer, check_writable, create_pda_account, load_config};
+use super::{
+    check_program_id, check_signer, check_writable, create_pda_account, load_config, load_node,
+};
 use crate::{
     error::MeteredError,
     state::{Node, ACCOUNT_TYPE_NODE, NODE_SEED, STAKE_VAULT_SEED},
@@ -46,9 +48,17 @@ pub fn process(
     if *stake_vault.key != vault_key {
         return Err(MeteredError::InvalidPda.into());
     }
-    if node.owner == program_id {
-        return Err(MeteredError::AlreadyInitialized.into());
-    }
+    // A live Node cannot register twice; a tombstone (deregistered) Node is
+    // re-registered in place and keeps its history.
+    let previous = if node.owner == program_id {
+        let prev = load_node(program_id, node)?;
+        if !prev.deregistered || prev.operator != *operator.key {
+            return Err(MeteredError::AlreadyInitialized.into());
+        }
+        Some(prev)
+    } else {
+        None
+    };
 
     // operator_token: an SPL Token account of the configured mint.
     if operator_token.owner != token_program.key {
@@ -78,15 +88,17 @@ pub fn process(
         return Err(MeteredError::InvalidArgument.into());
     }
 
-    let node_seeds: &[&[u8]] = &[NODE_SEED, operator.key.as_ref(), &[node_bump]];
-    create_pda_account(
-        operator,
-        node,
-        system_program,
-        program_id,
-        Node::LEN,
-        node_seeds,
-    )?;
+    if previous.is_none() {
+        let node_seeds: &[&[u8]] = &[NODE_SEED, operator.key.as_ref(), &[node_bump]];
+        create_pda_account(
+            operator,
+            node,
+            system_program,
+            program_id,
+            Node::LEN,
+            node_seeds,
+        )?;
+    }
 
     let vault_seeds: &[&[u8]] = &[STAKE_VAULT_SEED, node_key.as_ref(), &[vault_bump]];
     create_pda_account(
@@ -123,18 +135,25 @@ pub fn process(
         ],
     )?;
 
+    // GUESS: reputation and slashed_total are operator history and survive
+    // re-registration. sessions_opened must survive (receipt replay).
+    let (reputation, slashed_total, sessions_opened, bump) =
+        previous.as_ref().map_or((0, 0, 0, node_bump), |p| {
+            (p.reputation, p.slashed_total, p.sessions_opened, p.bump)
+        });
     let state = Node {
         account_type: ACCOUNT_TYPE_NODE,
         operator: *operator.key,
         stake_amount,
         active_sessions: 0,
-        reputation: 0,
-        slashed_total: 0,
+        reputation,
+        slashed_total,
         price_per_mb,
-        bump: node_bump,
+        bump,
         vault_bump,
-        sessions_opened: 0,
-        _reserved: [0; 56],
+        sessions_opened,
+        deregistered: false,
+        _reserved: [0; 55],
     };
     state.serialize(&mut &mut node.try_borrow_mut_data()?[..])?;
     Ok(())

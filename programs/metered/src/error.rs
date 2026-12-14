@@ -21,6 +21,7 @@ pub enum MeteredError {
     InvalidArgument = 13,
     InvalidProgramId = 14,
     AccountMismatch = 15,
+    NodeDeregistered = 16,
 }
 
 impl From<MeteredError> for ProgramError {

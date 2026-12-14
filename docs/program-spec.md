@@ -39,8 +39,11 @@ All program-owned accounts start with a 1-byte `account_type` discriminator and 
 | price_per_mb | u64 | node's advertised price (set per node, copied into each session) |
 | bump | u8 | |
 | vault_bump | u8 | |
-| sessions_opened | u64 | counts every `open_session` on this node; the next session's `nonce`. Never decreases. |
-| _reserved | [u8; 56] | was 64; 8 bytes now hold `sessions_opened`, `Node::LEN` unchanged (131) |
+| sessions_opened | u64 | counts every `open_session` on this node; the next session's `nonce`. Never decreases, survives deregister and re-register. |
+| deregistered | bool | `true` after `deregister_node` (tombstone). Borsh bool: one byte, 0 or 1. |
+| _reserved | [u8; 55] | was 64; 9 bytes now hold `sessions_opened` and `deregistered`, `Node::LEN` unchanged (131) |
+
+The Node account is never closed. `deregister_node` leaves it as a tombstone so `sessions_opened` survives: the Node PDA `["node", operator]` is the same on every registration, and a counter reset would repeat old session nonces and allow receipt replay. The operator does not get the Node's rent back.
 
 Stake vault: SPL token account, PDA `["stake_vault", node]`, authority = node PDA.
 
@@ -72,7 +75,7 @@ Instruction data: 1-byte tag + Borsh payload.
 | 1 | `register_node { stake_amount, price_per_mb }` | operator | Create Node + stake vault, transfer `stake_amount >= min_stake` from operator. |
 | 2 | `open_session { session_id, deposit }` | client | Create Session + escrow, transfer `deposit` from client. Node must be registered. Increments `active_sessions` and `sessions_opened`. |
 | 3 | `settle_session { cumulative_bytes }` | node operator | Verify ed25519 receipt (below), unless `cumulative_bytes == 0`. Pay node, refund client, close escrow and session. Decrements `active_sessions`. |
-| 4 | `deregister_node` | operator | Requires `active_sessions == 0`. Return stake, close vault and Node. **OPEN:** must not reset `sessions_opened`. The Node PDA `["node", operator]` is the same on re-register, so a reset counter repeats old nonces and reopens receipt replay. Decide before building deregister: keep the Node as a tombstone, or move the counter to Config. |
+| 4 | `deregister_node` | operator | Requires `active_sessions == 0`. Return the vault's whole balance, close the vault, mark the Node `deregistered` (tombstone, not closed). See below. |
 
 Possible later: `close_expired_session` so a client can reclaim escrow if the node never settles **(GUESS: needed before Demo Day? not in this phase)**. The operator side is covered by the 0-byte settle (below): an operator can always clear a session the client never signed for, so a dead or hostile client cannot block `deregister_node`.
 
@@ -100,8 +103,8 @@ PDA creation tolerates a pre-funded address (someone sent lamports to it first):
 |---|---|---|---|---|
 | 0 | operator | yes | yes | pays rent for Node and vault; authority of the source token account |
 | 1 | config | no | no | owned by program, `account_type == 1`, key == PDA `["config", bump]` with stored bump |
-| 2 | node | no | yes | PDA `["node", operator]`; must not already exist (`AlreadyInitialized`) |
-| 3 | stake_vault | no | yes | PDA `["stake_vault", node]`; must not already exist (`AlreadyInitialized`) |
+| 2 | node | no | yes | PDA `["node", operator]`; either does not exist yet, or is a valid Node (`load_node`) with `deregistered == true`. A live Node gives `AlreadyInitialized`. |
+| 3 | stake_vault | no | yes | PDA `["stake_vault", node]`; must not already exist (`AlreadyInitialized`). After a deregister it is closed, so it is created again. |
 | 4 | operator_token | no | yes | owned by SPL Token, mint == `config.usdc_mint` (`InvalidMint`) |
 | 5 | usdc_mint | no | no | key == `config.usdc_mint` (`InvalidMint`) |
 | 6 | token_program | no | no | key == SPL Token program id (`InvalidProgramId`) |
@@ -109,7 +112,32 @@ PDA creation tolerates a pre-funded address (someone sent lamports to it first):
 
 Data checks: `stake_amount >= config.min_stake` (`StakeTooLow`); `price_per_mb > 0` (`InvalidArgument`). **GUESS:** a zero price is rejected because a free node earns nothing on settle.
 
-Effects, in order: create Node (program-owned, `Node::LEN` = 131 bytes); create the stake vault (owned by SPL Token, 165 bytes) and `initialize_account3(vault, usdc_mint, owner = node PDA)`; `transfer(operator_token -> vault, stake_amount)` signed by operator; write Node with `stake_amount`, `price_per_mb`, `active_sessions = 0`, `reputation = 0`, `slashed_total = 0`, `sessions_opened = 0`, both bumps.
+Effects, in order: create Node (program-owned, `Node::LEN` = 131 bytes); create the stake vault (owned by SPL Token, 165 bytes) and `initialize_account3(vault, usdc_mint, owner = node PDA)`; `transfer(operator_token -> vault, stake_amount)` signed by operator; write Node with `stake_amount`, `price_per_mb`, `active_sessions = 0`, `reputation = 0`, `slashed_total = 0`, `sessions_opened = 0`, `deregistered = false`, both bumps.
+
+Re-register (Node is a tombstone): the Node is not created again; it is rewritten in place with the new `stake_amount` and `price_per_mb`, `active_sessions = 0`, `deregistered = false`, and **keeps** `sessions_opened`, `reputation` and `slashed_total`. **GUESS:** reputation and slashed total are history of the operator and survive re-registration, so deregistering cannot wipe a slash record. The vault is created and funded as on a first registration.
+
+### deregister_node accounts
+
+| # | Account | Signer | Writable | Checks |
+|---|---|---|---|---|
+| 0 | operator | yes | yes | signer (`MissingSigner`); key == `node.operator` (`AccountMismatch`); receives the vault's rent |
+| 1 | config | no | no | owned by program, `account_type == 1`, key == PDA `["config", bump]` with stored bump |
+| 2 | node | no | yes | `load_node` (owner, type, length, stored-bump PDA); `deregistered == false` (`NodeDeregistered`), checked right after loading, before the vault |
+| 3 | stake_vault | no | yes | key == PDA `["stake_vault", node, node.vault_bump]` (`InvalidPda`); owned by SPL Token (`InvalidOwner`) |
+| 4 | operator_token | no | yes | owned by SPL Token (`InvalidOwner`), mint == `config.usdc_mint` (`InvalidMint`). Receives the stake. |
+| 5 | token_program | no | no | key == SPL Token program id (`InvalidProgramId`) |
+
+No instruction data. Data checks: `node.active_sessions == 0` (`NodeHasActiveSessions`). **GUESS:** like settle's payment account, `operator_token` may be any USDC account the operator chooses; the operator signs.
+
+Effects, in order:
+1. `balance = TokenAccount::unpack(stake_vault).amount` (the real balance, so dust sent to the vault cannot block the close; it goes to the operator).
+2. If `balance > 0`: `transfer(stake_vault -> operator_token, balance)` signed by the node PDA `["node", operator, node.bump]`.
+3. `close_account(stake_vault, destination = operator, authority = node PDA)`.
+4. Write Node: `stake_amount = 0`, `deregistered = true`; every other field unchanged (`sessions_opened` above all).
+
+**Week 5 (slashing) must respect:** deregister is instant today, so an operator who expects a challenge could 0-byte settle its sessions and withdraw the whole stake before the slash lands. Slashing needs an unbonding delay (deregister starts a challenge window, a later withdraw pays out) or a block while a challenge is open. The slash instruction must refuse a tombstone with `NodeDeregistered`, and must move tokens out of the vault (deregister pays the vault's real balance, so lowering `stake_amount` alone would be refunded).
+
+Settle needs no deregistered check: deregister requires `active_sessions == 0`, and `open_session` refuses a tombstone, so a deregistered node has no sessions.
 
 ### open_session accounts
 
@@ -117,7 +145,7 @@ Effects, in order: create Node (program-owned, `Node::LEN` = 131 bytes); create 
 |---|---|---|---|---|
 | 0 | client | yes | yes | pays rent for Session and escrow; authority of the source token account; stored as `Session.client` |
 | 1 | config | no | no | owned by program, `account_type == 1`, key == PDA `["config", bump]` with stored bump |
-| 2 | node | no | yes | owned by program (`InvalidOwner`), `account_type == 2` and `Node::LEN` (`InvalidAccountType`), key == PDA `["node", node.operator, node.bump]` with stored bump (`InvalidPda`) |
+| 2 | node | no | yes | owned by program (`InvalidOwner`), `account_type == 2` and `Node::LEN` (`InvalidAccountType`), key == PDA `["node", node.operator, node.bump]` with stored bump (`InvalidPda`); `deregistered == false` (`NodeDeregistered`) |
 | 3 | session | no | yes | PDA `["session", client, node, session_id.to_le_bytes()]`; must not already exist (`AlreadyInitialized`) |
 | 4 | escrow | no | yes | PDA `["escrow", session]`; must not already exist (`AlreadyInitialized`) |
 | 5 | client_token | no | yes | owned by SPL Token, mint == `config.usdc_mint` (`InvalidMint`) |
@@ -190,8 +218,10 @@ Tests must cover: replay of a receipt from an earlier opening of the same sessio
 
 ## Errors
 
-`MeteredError` (u32 codes, numbered from 0 in the order listed): `InvalidAccountType, InvalidPda, InvalidOwner, InvalidMint, MissingSigner, StakeTooLow, NodeHasActiveSessions, MissingEd25519Ix, InvalidEd25519Ix, ReceiptSignerMismatch, ReceiptMessageMismatch, MathOverflow, AlreadyInitialized, InvalidArgument, InvalidProgramId, AccountMismatch`.
+`MeteredError` (u32 codes, numbered from 0 in the order listed): `InvalidAccountType, InvalidPda, InvalidOwner, InvalidMint, MissingSigner, StakeTooLow, NodeHasActiveSessions, MissingEd25519Ix, InvalidEd25519Ix, ReceiptSignerMismatch, ReceiptMessageMismatch, MathOverflow, AlreadyInitialized, InvalidArgument, InvalidProgramId, AccountMismatch, NodeDeregistered`.
 
 `AccountMismatch` (15): an account is valid by itself but is not the one a stored field names (`operator != node.operator`, `node != session.node`, `client != session.client`, refund account not owned by `session.client`).
+
+`NodeDeregistered` (16): the Node is a tombstone; `open_session` and a second `deregister_node` refuse it.
 
 The instruction tag is the Borsh enum variant index, so tag + payload is one `borsh::to_vec(&MeteredInstruction)`.

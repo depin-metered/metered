@@ -44,11 +44,14 @@ pub struct Node {
     pub vault_bump: u8,
     /// Sessions ever opened on this node; the next session's `nonce`.
     pub sessions_opened: u64,
-    pub _reserved: [u8; 56],
+    /// Tombstone flag set by `deregister_node`. The account is never closed,
+    /// so `sessions_opened` survives re-registration.
+    pub deregistered: bool,
+    pub _reserved: [u8; 55],
 }
 
 impl Node {
-    /// 1 + 32 + 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 56
+    /// 1 + 32 + 8 + 4 + 4 + 8 + 8 + 1 + 1 + 8 + 1 + 55
     pub const LEN: usize = 131;
 }
 

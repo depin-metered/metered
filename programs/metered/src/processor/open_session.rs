@@ -40,6 +40,9 @@ pub fn process(
 
     let config_state = load_config(program_id, config)?;
     let mut node_state = load_node(program_id, node)?;
+    if node_state.deregistered {
+        return Err(MeteredError::NodeDeregistered.into());
+    }
 
     // session and escrow: canonical PDAs, not yet created.
     let id_bytes = session_id.to_le_bytes();

@@ -27,6 +27,8 @@ pub enum MeteredInstruction {
     /// Must be preceded by the Ed25519 receipt instruction unless
     /// `cumulative_bytes == 0`.
     SettleSession { cumulative_bytes: u64 },
+    /// Tag 4. Accounts: see `docs/program-spec.md` (deregister_node accounts).
+    DeregisterNode,
 }
 
 pub fn config_address(program_id: &Pubkey) -> (Pubkey, u8) {
@@ -191,6 +193,30 @@ pub fn settle_session(
             AccountMeta::new(*client_token, false),
             AccountMeta::new(*client, false),
             AccountMeta::new_readonly(solana_sdk_ids::sysvar::instructions::id(), false),
+            AccountMeta::new_readonly(spl_token_interface::id(), false),
+        ],
+    )
+}
+
+/// Client-side builder for `deregister_node`. `operator_token` receives the
+/// stake.
+pub fn deregister_node(
+    program_id: &Pubkey,
+    operator: &Pubkey,
+    operator_token: &Pubkey,
+) -> Instruction {
+    let (config, _) = config_address(program_id);
+    let (node, _) = node_address(program_id, operator);
+    let (stake_vault, _) = stake_vault_address(program_id, &node);
+    Instruction::new_with_borsh(
+        *program_id,
+        &MeteredInstruction::DeregisterNode,
+        vec![
+            AccountMeta::new(*operator, true),
+            AccountMeta::new_readonly(config, false),
+            AccountMeta::new(node, false),
+            AccountMeta::new(stake_vault, false),
+            AccountMeta::new(*operator_token, false),
             AccountMeta::new_readonly(spl_token_interface::id(), false),
         ],
     )
