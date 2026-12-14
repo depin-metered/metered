@@ -40,7 +40,8 @@ programs/metered/          # the on-chain program (cdylib + lib)
   src/ed25519.rs           # instruction introspection for receipts
   tests/                   # LiteSVM integration tests
 crates/metered-sdk/        # Week 4, not this phase (receipt struct may start here)
-scripts/                   # devnet scripts, exit test
+scripts/                   # devnet scripts, exit test; SEPARATE cargo workspace (own Cargo.lock),
+                           # depends on the program with feature `no-entrypoint`
 docs/program-spec.md       # source of truth for accounts, seeds, instructions
 docs/deployments.md        # log every devnet deploy: date, program id, commit
 ```
@@ -55,8 +56,21 @@ docs/deployments.md        # log every devnet deploy: date, program id, commit
 | Lint | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Format | `cargo fmt --all` |
 | Devnet deploy | `/devnet-deploy` skill only; never ad hoc |
+| Build/lint scripts | `cargo build --manifest-path scripts/Cargo.toml` / `cargo clippy --manifest-path scripts/Cargo.toml -- -D warnings` (not covered by `--workspace`) |
+| Run a devnet script | `cd scripts && METERED_RPC_URL=https://api.devnet.solana.com cargo run --bin <name>` (ask first: spends SOL) |
 
 LiteSVM tests load `target/deploy/metered.so`. If a test fails after a program change, rebuild with `cargo build-sbf` before debugging.
+
+Scripts read `METERED_RPC_URL` (required, refused if it contains "mainnet"), `METERED_PROGRAM_ID` (defaults to the id in `docs/deployments.md`) and `METERED_PAYER_KEYPAIR`.
+
+The `guard-bash.sh` hook blocks any shell command containing the word "mainnet", including a plain `grep`. Search with the Grep tool instead.
+
+## Code map (reuse before writing new helpers)
+
+- `processor/mod.rs`: Borsh dispatch, plus the shared validation helpers that every processor uses: `check_signer`, `check_writable`, `check_program_id`, `load_config`, `load_node` (owner → discriminator → PDA re-derived from stored bump), and `create_pda_account` (which handles pre-funded addresses).
+- `instruction.rs`: besides the enum, has the PDA derivation fns (`config_address`, `node_address`, `stake_vault_address`, `session_address`, `escrow_address`) and one client-side `Instruction` builder per instruction. Tests and scripts use these; the Week 4 SDK will too.
+- `tests/common/mod.rs`: `setup()` returns an `Env` with LiteSVM and a USDC mint, plus `init_config`, `funded_operator`, `funded_client`, `register_node`, `open_session`, `token_balance`, and `assert_metered_err` for asserting a specific error code.
+- Path-scoped rules in `.claude/rules/program.md` (program code) and `.claude/rules/tests.md` (tests, scripts) load automatically when you touch those paths.
 
 ## How to work here
 

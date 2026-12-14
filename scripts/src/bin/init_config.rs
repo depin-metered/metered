@@ -4,8 +4,9 @@
 //! All of it goes in one transaction, so a failed `init_config` leaves no
 //! stray mint behind. If Config already exists, the script only prints it.
 //!
-//! Env:
-//!   METERED_RPC_URL         required; refused if it contains "mainnet"
+//! Env, from the shell or from a `.env` file in the current directory or a
+//! parent (shell values win):
+//!   METERED_RPC_URL        required; refused if it contains "mainnet"
 //!   METERED_PROGRAM_ID      default: the devnet id in docs/deployments.md
 //!   METERED_PAYER_KEYPAIR   default: ~/.config/solana/id.json (admin + payer)
 //!
@@ -35,6 +36,12 @@ const MIN_STAKE: u64 = 1_000_000;
 const SLASH_BPS: u16 = 1_000;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    // A missing .env is fine; a malformed one is an error.
+    match dotenvy::dotenv() {
+        Ok(_) => {}
+        Err(e) if e.not_found() => {}
+        Err(e) => return Err(format!("cannot parse .env: {e}").into()),
+    }
     let rpc_url = env::var("METERED_RPC_URL").map_err(|_| "set METERED_RPC_URL")?;
     if rpc_url.to_lowercase().contains("mainnet") {
         return Err(format!("refusing mainnet RPC URL: {rpc_url}").into());
@@ -85,7 +92,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 None,
                 USDC_DECIMALS,
             )?,
-            // Treasury: owned by the admin wallet (review finding 2).
+            // ``Treasury``: owned by the admin wallet (review finding 2).
             solana_system_interface::instruction::create_account(
                 &admin.pubkey(),
                 &treasury.pubkey(),

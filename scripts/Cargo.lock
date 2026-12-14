@@ -716,6 +716,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "dotenvy"
+version = "0.15.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
+
+[[package]]
 name = "ecdsa"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1479,8 +1485,10 @@ name = "metered"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "solana-instructions-sysvar 5.0.0",
  "solana-program",
  "solana-program-pack",
+ "solana-sdk-ids",
  "solana-system-interface",
  "spl-token-interface",
 ]
@@ -1490,6 +1498,7 @@ name = "metered-scripts"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "dotenvy",
  "metered",
  "solana-commitment-config",
  "solana-keypair",
